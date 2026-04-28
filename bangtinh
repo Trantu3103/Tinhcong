@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chấm công</title>
+
+<style>
+body {
+  font-family: Arial;
+  margin: 10px;
+  background: #f5f5f5;
+}
+h2 { text-align: center; }
+
+.container {
+  max-width: 100%;
+  background: #fff;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+input, select {
+  width: 100%;
+  padding: 8px;
+  margin: 5px 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 4px;
+  text-align: center;
+}
+
+th {
+  background: #ff4d4d;
+  color: white;
+}
+
+.summary {
+  margin-top: 10px;
+  padding: 10px;
+  background: #ffecec;
+  border-radius: 8px;
+}
+
+button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 5px;
+  border: none;
+  background: red;
+  color: white;
+  border-radius: 5px;
+}
+
+@media (max-width:600px){
+  table { font-size: 10px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h2>Chấm Công</h2>
+
+<p><b>Giờ làm:</b> 9:00 - 18:30 | Nghỉ: 90 phút | Tăng ca cố định: 20h</p>
+
+<input id="name" placeholder="Tên nhân viên">
+
+<select id="month"></select>
+<select id="year"></select>
+
+<button onclick="generateTable()">Tạo bảng</button>
+
+<div id="tableArea"></div>
+
+<div class="summary" id="summary"></div>
+
+<button onclick="downloadPDF()">Xuất PDF</button>
+<button onclick="resetAll()">Reset</button>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<script>
+const startWork = 9 * 60;
+const endWork = 18 * 60 + 30;
+const breakTime = 90;
+const fixedOT = 20 * 60;
+
+for(let m=1;m<=12;m++){
+  month.innerHTML += `<option value="${m}">Tháng ${m}</option>`;
+}
+for(let y=2024;y<=2030;y++){
+  year.innerHTML += `<option value="${y}">${y}</option>`;
+}
+
+function generateTable(){
+  const m = month.value;
+  const y = year.value;
+  const days = new Date(y, m, 0).getDate();
+
+  let html = `<table>
+  <tr>
+  <th>Ngày</th>
+  <th>Nghỉ</th>
+  <th>Giờ vào</th>
+  <th>Giờ ra</th>
+  <th>Giờ làm</th>
+  <th>Tăng ca</th>
+  <th>Trễ</th>
+  </tr>`;
+
+  for(let d=1; d<=days; d++){
+    html += `
+    <tr>
+    <td>${d}</td>
+    <td><input type="checkbox" class="holiday"></td>
+    <td><input type="time" class="start"></td>
+    <td><input type="time" class="end"></td>
+    <td class="work">0</td>
+    <td class="ot">0</td>
+    <td class="late">0</td>
+    </tr>`;
+  }
+
+  html += `<tr style="background:#ddd">
+  <td colspan="4">Tổng</td>
+  <td id="totalWork">0</td>
+  <td id="totalOT">0</td>
+  <td id="totalLate">0</td>
+  </tr></table>`;
+
+  tableArea.innerHTML = html;
+
+  document.querySelectorAll("input").forEach(i=>{
+    i.addEventListener("change", calculate);
+  });
+}
+
+function roundDown5(min){ return Math.floor(min/5)*5; }
+function roundUp5(min){ return Math.ceil(min/5)*5; }
+
+function calculate(){
+  let totalWork=0, totalOT=0, totalLate=0;
+  let workDays=0, holidayDays=0, lateCount=0;
+
+  const rows = document.querySelectorAll("table tr");
+
+  rows.forEach((row,i)=>{
+    if(i===0 || i===rows.length-1) return;
+
+    const start = row.querySelector(".start").value;
+    const end = row.querySelector(".end").value;
+    const holiday = row.querySelector(".holiday").checked;
+
+    if(!start || !end) return;
+
+    let s = toMin(start);
+    let e = toMin(end);
+
+    let work = e - s - breakTime;
+    if(work < 0) work = 0;
+
+    let ot = 0;
+    if(e > endWork){
+      ot = roundDown5(e - endWork);
+    }
+
+    let late = 0;
+    if(s > startWork){
+      late = roundUp5(s - startWork);
+      lateCount++;
+    }
+
+    if(holiday) holidayDays++;
+    else workDays++;
+
+    totalWork += work;
+    totalOT += ot;
+    totalLate += late;
+
+    row.querySelector(".work").innerText = (work/60).toFixed(2);
+    row.querySelector(".ot").innerText = (ot/60).toFixed(2);
+    row.querySelector(".late").innerText = late;
+  });
+
+  totalOT = totalOT - fixedOT;
+  if(totalOT < 0) totalOT = 0;
+
+  document.getElementById("totalWork").innerText = (totalWork/60).toFixed(2);
+  document.getElementById("totalOT").innerText = (totalOT/60).toFixed(2);
+  document.getElementById("totalLate").innerText = totalLate;
+
+  summary.innerHTML = `
+  Số buổi làm: ${workDays} <br>
+  Làm ngày nghỉ: ${holidayDays} <br>
+  Tăng ca ngoài: ${(totalOT/60).toFixed(2)} giờ <br>
+  Đi trễ: ${lateCount} lần <br>
+  Tổng trễ: ${totalLate} phút
+  `;
+}
+
+function toMin(t){
+  const [h,m] = t.split(":");
+  return h*60 + parseInt(m);
+}
+
+function downloadPDF(){
+  const element = document.body;
+  html2pdf().from(element).save("chamcong.pdf");
+}
+
+function resetAll(){
+  location.reload();
+}
+</script>
+
+</body>
+</html>
