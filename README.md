@@ -1,0 +1,2 @@
+# Tinhcong
+Bảng tính công
